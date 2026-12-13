@@ -169,7 +169,7 @@ AI assistance helped me understand implementation steps, debug errors, and impro
 ## Screenshots
 
 ### Homepage - Top
-![Homepage Top](screenshots/Homepage.Top.png)
+![Homepage Bottom](screenshots/Homepage.Top.png)
 
 ### Homepage - Bottom
 ![Homepage Bottom](screenshots/Homepage.bottom.png)
