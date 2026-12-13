@@ -21,11 +21,12 @@ SECRET_KEY = "event_booking_secret_key_change_later"
 ALGORITHM = "HS256"
 
 
-def create_access_token(user_id: int):
+def create_access_token(user_id: int, role: str):
     expire = datetime.now(timezone.utc) + timedelta(minutes=30)
 
     payload = {
         "sub": str(user_id),
+        "role": role,
         "exp": expire
     }
 
@@ -36,3 +37,4 @@ def create_access_token(user_id: int):
     )
 
     return token
+

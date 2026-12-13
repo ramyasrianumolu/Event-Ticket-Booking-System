@@ -9,6 +9,7 @@ function App() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All Events");
   const [token, setToken] = useState(localStorage.getItem("token") || "");
+  const [role, setRole] = useState(localStorage.getItem("role") || "user");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [isRegister, setIsRegister] = useState(false);
@@ -16,7 +17,16 @@ function App() {
   const [page, setPage] = useState("login");
   const [message, setMessage] = useState("");
   const [bookings, setBookings] = useState([]);
-
+  const [newEvent, setNewEvent] = useState({
+  title: "",
+  venue: "",
+  description: "",
+  event_date: "",
+  total_seats: 100,
+  ticket_price: "",
+  event_code: "",
+  category: "Workshops"
+});
   async function login(e) {
     e.preventDefault();
 
@@ -38,6 +48,8 @@ body: JSON.stringify(data),
 
       localStorage.setItem("token", result.access_token);
       setToken(result.access_token);
+      localStorage.setItem("role", result.role);
+      setRole(result.role);
       setMessage("Login successful!");
       setPage("events");
     } catch (error) {
@@ -124,12 +136,127 @@ body: JSON.stringify(data),
     loadBookings();
     loadEvents();
   }
+  async function createEvent(e) {
+  e.preventDefault();
 
+  try {
+    const response = await fetch(`${API}/events`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ...newEvent,
+        total_seats: Number(newEvent.total_seats),
+        ticket_price: Number(newEvent.ticket_price),
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Could not create event");
+    }
+
+    setMessage("Event created successfully!");
+    setNewEvent({
+      title: "",
+      venue: "",
+      description: "",
+      event_date: "",
+      total_seats: 100,
+      ticket_price: "",
+      event_code: "",
+      category: "Workshops",
+    });
+
+    loadEvents();
+  } catch (error) {
+    setMessage(error.message);
+  }
+}
+async function updateEvent(event) {
+  const title = prompt("Event Title:", event.title);
+  if (title === null) return;
+
+  const venue = prompt("Venue:", event.venue);
+  if (venue === null) return;
+
+  const description = prompt("Description:", event.description);
+  if (description === null) return;
+
+  const ticket_price = Number(prompt("Ticket Price:", event.ticket_price));
+  if (!ticket_price || ticket_price < 1) return;
+
+  try {
+    const response = await fetch(`${API}/events/${event.id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        ...event,
+        title,
+        venue,
+        description,
+        ticket_price,
+        event_date: event.event_date,
+        total_seats: event.total_seats,
+      }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Update failed");
+    }
+
+    setMessage("Event updated successfully!");
+    loadEvents();
+  } catch (error) {
+    setMessage(error.message);
+  }
+}
+async function deleteEvent(id) {
+  if (!window.confirm("Are you sure you want to delete this event?")) return;
+
+  const response = await fetch(`${API}/events/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  const data = await response.json();
+  setMessage(data.message || data.detail);
+  loadEvents();
+}
+
+async function addSeats(id) {
+  const seats = Number(prompt("Enter number of seats to add:"));
+
+  if (!Number.isInteger(seats) || seats < 1) return;
+
+  const response = await fetch(
+    `${API}/events/${id}/add-seats?seats=${seats}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+
+  const data = await response.json();
+  setMessage(data.message || data.detail);
+  loadEvents();
+}
   function logout() {
     localStorage.removeItem("token");
+    localStorage.removeItem("role");
     setToken("");
+    setRole("user");
     setPage("login");
-  }
+}
+    
 
   useEffect(() => {
     if (token) {
@@ -148,7 +275,11 @@ body: JSON.stringify(data),
   {token && (
     <nav className="main-nav">
       <button onClick={() => setPage("events")}>Explore Events</button>
-
+      {role === "admin" && (
+  <button onClick={() => setPage("admin")}>
+    Admin Dashboard
+  </button>
+)}
       <button onClick={() => {
         setPage("bookings");
         loadBookings();
@@ -207,7 +338,102 @@ body: JSON.stringify(data),
     ? "Already have an account? Login"
     : "New user? Create an account"}
 </p>
-        </form>
+               </form>
+      ) : page === "admin" && role === "admin" ? (
+        <main className="events-page">
+          <h1>Admin Dashboard</h1>
+          <h2>Create New Event</h2>
+
+          <form className="login-box" onSubmit={createEvent}>
+            <input
+              placeholder="Event Title"
+              value={newEvent.title}
+              onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
+              required
+            />
+
+            <input
+              placeholder="Venue"
+              value={newEvent.venue}
+              onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })}
+              required
+            />
+
+            <input
+              placeholder="Description"
+              value={newEvent.description}
+              onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })}
+              required
+            />
+
+            <input
+              type="datetime-local"
+              value={newEvent.event_date}
+              onChange={(e) => setNewEvent({ ...newEvent, event_date: e.target.value })}
+              required
+            />
+
+            <input
+              type="number"
+              placeholder="Total Seats"
+              value={newEvent.total_seats}
+              onChange={(e) => setNewEvent({ ...newEvent, total_seats: e.target.value })}
+              min="1"
+              required
+            />
+
+            <input
+              type="number"
+              placeholder="Ticket Price"
+              value={newEvent.ticket_price}
+              onChange={(e) => setNewEvent({ ...newEvent, ticket_price: e.target.value })}
+              min="1"
+              required
+            />
+
+            <input
+              placeholder="Event Code"
+              value={newEvent.event_code}
+              onChange={(e) => setNewEvent({ ...newEvent, event_code: e.target.value })}
+              required
+            />
+
+            <select
+              value={newEvent.category}
+              onChange={(e) => setNewEvent({ ...newEvent, category: e.target.value })}
+            >
+              <option>Technology</option>
+              <option>Workshops</option>
+              <option>Music</option>
+              <option>Business</option>
+              <option>Education</option>
+            </select>
+
+            <button type="submit">Create Event</button>
+          </form>
+
+          <h2>Manage Existing Events</h2>
+
+          <div className="event-list">
+            {events.map((event) => (
+              <div className="event-card" key={event.id}>
+                <h3>{event.title}</h3>
+                <p>Venue: {event.venue}</p>
+                <p>Available Seats: {event.available_seats}</p>
+                 <button onClick={() => updateEvent(event)}>
+                 Update Event
+                 </button>
+                <button onClick={() => addSeats(event.id)}>
+                  Add Seats
+                </button>
+
+                <button onClick={() => deleteEvent(event.id)}>
+                  Delete Event
+                </button>
+              </div>
+            ))}
+          </div>
+        </main>
       ) : page === "events" ? (
 <main className="events-page">
  <section className="hero-banner">

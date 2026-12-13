@@ -11,6 +11,7 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     password = Column(String, nullable=False)
     role = Column(String, default="user", nullable=False)
+
 from sqlalchemy import Float, DateTime
 
 #Events
@@ -19,6 +20,7 @@ class Event(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String, nullable=False)
+    venue = Column(String, nullable=False, default="Not specified")
     description = Column(String)
     event_date = Column(DateTime, nullable=False)
     total_seats = Column(Integer, nullable=False)

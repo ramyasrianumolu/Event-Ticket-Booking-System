@@ -28,9 +28,11 @@ class UserResponse(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    role: str
 # Event Creation
 class EventCreate(BaseModel):
     title: str
+    venue: str
     description: str
     event_date: datetime
     total_seats: int = Field(gt=0)
@@ -41,6 +43,7 @@ class EventCreate(BaseModel):
 class EventResponse(BaseModel):
     id: int
     title: str
+    venue: str
     description: str
     event_date: datetime
     total_seats: int

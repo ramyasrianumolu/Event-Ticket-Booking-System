@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException ,Query
 from sqlalchemy.orm import Session
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jwt.exceptions import InvalidTokenError
@@ -126,12 +126,16 @@ def login_user(user: schemas.UserLogin, db: Session = Depends(get_db)):
             detail="Invalid email or password"
         )
 
-    access_token = create_access_token(existing_user.id)
+    access_token = create_access_token(
+    existing_user.id,
+    existing_user.role
+)
 
     return {
-        "access_token": access_token,
-        "token_type": "bearer"
-    }
+    "access_token": access_token,
+    "token_type": "bearer",
+    "role": existing_user.role
+}
 # Admin Create Event API
 @app.post("/events", response_model=schemas.EventResponse, status_code=201)
 def create_event(
@@ -156,7 +160,8 @@ def create_event(
         )
 
     new_event = models.Event(
-        title=event.title,
+    title=event.title,
+    venue=event.venue,
         description=event.description,
         event_date=event.event_date,
         total_seats=event.total_seats,
@@ -175,6 +180,12 @@ def create_event(
 @app.get("/events", response_model=list[schemas.EventResponse])
 def get_events(
     title: str | None = None,
+    venue: str | None = None,
+    category: str | None = None,
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+    min_price: float | None = None,
+    max_price: float | None = None,
     db: Session = Depends(get_db)
 ):
     query = db.query(models.Event).filter(
@@ -185,8 +196,131 @@ def get_events(
         query = query.filter(
             models.Event.title.ilike(f"%{title}%")
         )
+        if venue:
+          query = query.filter(
+        models.Event.venue.ilike(f"%{venue}%")
+    )
+
+    if category:
+          query = query.filter(
+        models.Event.category.ilike(f"%{category}%")
+    )
+    if start_date:
+      query = query.filter(
+        models.Event.event_date >= start_date
+    )
+
+    if end_date:
+      query = query.filter(
+        models.Event.event_date <= end_date
+    )
+
+    if min_price is not None:
+     query = query.filter(
+        models.Event.ticket_price >= min_price
+    )
+
+    if max_price is not None:
+      query = query.filter(
+        models.Event.ticket_price <= max_price
+    )  
 
     return query.all()
+    @app.put("/events/{event_id}", response_model=schemas.EventResponse)
+    def update_event(
+    event_id: int,
+    event: schemas.EventCreate,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(get_current_admin)
+):
+      existing_event = db.query(models.Event).filter(
+        models.Event.id == event_id
+    ).first()
+
+    if not existing_event:
+        raise HTTPException(
+            status_code=404,
+            detail="Event not found"
+        )
+
+    duplicate_code = db.query(models.Event).filter(
+        models.Event.event_code == event.event_code,
+        models.Event.id != event_id
+    ).first()
+
+    if duplicate_code:
+        raise HTTPException(
+            status_code=400,
+            detail="Event code already exists"
+        )
+
+    if event.event_date <= datetime.now():
+        raise HTTPException(
+            status_code=400,
+            detail="Event date must be in the future"
+        )
+
+    existing_event.title = event.title
+    existing_event.venue = event.venue
+    existing_event.description = event.description
+    existing_event.event_date = event.event_date
+    existing_event.total_seats = event.total_seats
+    existing_event.ticket_price = event.ticket_price
+    existing_event.event_code = event.event_code
+    existing_event.category = event.category
+
+    db.commit()
+    db.refresh(existing_event)
+
+    return existing_event
+    @app.delete("/events/{event_id}")
+    def delete_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(get_current_admin)
+):
+       existing_event = db.query(models.Event).filter(
+        models.Event.id == event_id
+    ).first()
+
+    if not existing_event:
+        raise HTTPException(
+            status_code=404,
+            detail="Event not found"
+        )
+
+    db.delete(existing_event)
+    db.commit()
+
+    return {"message": "Event deleted successfully"}
+    @app.post("/events/{event_id}/add-seats")
+    def add_seats(
+    event_id: int,
+    seats: int = Query(..., gt=0),
+    db: Session = Depends(get_db),
+    current_admin: models.User = Depends(get_current_admin)
+):
+     event = db.query(models.Event).filter(
+        models.Event.id == event_id
+    ).first()
+
+    if not event:
+        raise HTTPException(
+            status_code=404,
+            detail="Event not found"
+        )
+
+    event.total_seats += seats
+    event.available_seats += seats
+
+    db.commit()
+    db.refresh(event)
+
+    return {
+        "message": "Seats added successfully",
+        "total_seats": event.total_seats,
+        "available_seats": event.available_seats
+    }
 # Book Tickets API
 @app.post("/bookings", response_model=schemas.BookingResponse)
 def book_tickets(
